@@ -1,0 +1,74 @@
+plugins {
+    id 'java-platform'
+    id 'maven-publish'
+}
+
+group = 'ch.so.agi'
+def bootVersion = '4.2.1'
+def revision = 1
+def flag = providers.gradleProperty('snapshot').getOrElse('false')
+if (!(flag in ['true', 'false'])) throw new GradleException('snapshot must be true or false')
+version = "${bootVersion}-${revision}" + (flag == 'true' ? '-SNAPSHOT' : '')
+def targetRepo = project.version.toString().endsWith('-SNAPSHOT') ? 'snapshots' : 'releases'
+
+repositories {
+    maven {
+        name = 'sogeoMirror'
+        url = uri('https://jars.sogeo.services/maven-all')
+        credentials {
+            username = providers.environmentVariable('SOGEO_MAVEN_MIRROR_USERNAME').orNull
+            password = providers.environmentVariable('SOGEO_MAVEN_MIRROR_PASSWORD').orNull
+        }
+    }
+}
+
+javaPlatform { allowDependencies() }
+
+dependencies {
+    api platform("org.springframework.boot:spring-boot-dependencies:$bootVersion")
+}
+
+publishing {
+    publications {
+        bom(MavenPublication) {
+            from components.javaPlatform
+            pom {
+                name = 'SOGIS Java Platform'
+                description = 'Dependency management for SOGIS Java services'
+                url = 'https://github.com/sogis/java-platform'
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'staging'
+            url = layout.buildDirectory.dir('staging')
+        }
+        maven {
+            name = targetRepo
+            url = uri("https://jars.sogeo.services/$targetRepo")
+            credentials {
+                username = providers.environmentVariable('SOGEO_MAVEN_USERNAME').orNull
+                password = providers.environmentVariable('SOGEO_MAVEN_PASSWORD').orNull
+            }
+        }
+    }
+}
+
+tasks.named('publish') {
+    doFirst { throw new GradleException('Use a specific publication task') }
+}
+tasks.withType(PublishToMavenRepository).configureEach {
+    if (name != 'publishBomPublicationToStagingRepository') {
+        def explicitTask = name
+        def requested = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
+        doFirst {
+            if (!requested.contains(explicitTask) || requested.contains('publish')) {
+                throw new GradleException('Select the exact remote publication task')
+            }
+            if (!repository.credentials.username || !repository.credentials.password) {
+                throw new GradleException('Missing SOGEO Maven deployment credentials')
+            }
+        }
+    }
+}

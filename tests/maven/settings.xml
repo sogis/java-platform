@@ -1,0 +1,4 @@
+<settings>
+  <mirrors><mirror><id>sogeo</id><mirrorOf>*,!platform</mirrorOf><url>https://jars.sogeo.services/maven-all</url></mirror></mirrors>
+  <servers><server><id>sogeo</id><username>${env.SOGEO_MAVEN_MIRROR_USERNAME}</username><password>${env.SOGEO_MAVEN_MIRROR_PASSWORD}</password></server></servers>
+</settings>

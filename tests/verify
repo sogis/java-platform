@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+: "${SOGEO_MAVEN_MIRROR_USERNAME:?}" "${SOGEO_MAVEN_MIRROR_PASSWORD:?}"
+mkdir -p results
+version=4.2.1-1
+flags=
+if [[ ${1:-} == snapshot ]]; then version+=-SNAPSHOT; flags=-Psnapshot=true; fi
+tests/gradlew clean publishBomPublicationToStagingRepository $flags
+src=file:///workspace/build/staging
+mvnSrc=file://$PWD/build/staging
+if [[ ${2:-} == remote ]]; then
+  src=https://jars.sogeo.services/releases
+  if [[ $version == *-SNAPSHOT ]]; then src=https://jars.sogeo.services/snapshots; fi
+  mvnSrc=$src
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp tests/maven/settings.xml "$tmp/settings.xml"
+mvn -B -ntp -s "$tmp/settings.xml" -Dmaven.repo.local="$tmp/cache" -f tests/maven/pom.xml \
+  -DsourceUrl="$mvnSrc" -DbomVersion="$version" org.apache.maven.plugins:maven-dependency-plugin:3.9.0:tree \
+  -DoutputFile="$PWD/results/maven.txt" &
+pid=$!
+for mode in module pom; do
+  opt=
+  if [[ $mode == pom ]]; then opt=-PpomOnly; fi
+  tests/gradlew -p tests/gradle resolve -PsourceUrl="$src" -PbomVersion="$version" $opt | tee "results/$mode.txt"
+done
+wait "$pid"
+python3 tests/check.py "$version"
