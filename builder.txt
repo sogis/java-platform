@@ -1,0 +1,1 @@
+docker.io/sogis/java-builder:25@sha256:c4a20069993ce7aec6333574dfb2722a51668b0a5e3935de364e4ab8105119e7

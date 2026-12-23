@@ -14,6 +14,7 @@ jobs:
           echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
       - run: tests/gradlew clean publishBomPublicationToStagingRepository
       - run: tests/negative
+      - run: python3 tests/preflight_test.py
       - if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/java-platform-bom')
         run: tests/verify
         env:

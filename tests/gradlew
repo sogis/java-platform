@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
-image=${BUILDER:-local/java-builder:probe}
-docker run --rm -v "$PWD:/workspace" -e SOGEO_MAVEN_MIRROR_USERNAME -e SOGEO_MAVEN_MIRROR_PASSWORD "$image" sh -ec '
+image=${BUILDER:-$(cat builder.txt)}
+docker run --platform linux/amd64 --rm -v "$PWD:/workspace" -e SOGEO_MAVEN_MIRROR_USERNAME -e SOGEO_MAVEN_MIRROR_PASSWORD "$image" sh -ec '
   test "$(cat /etc/sogis-jdk)" = "$JAVA_HOME"
   grep -Fx "IMPLEMENTOR=\"Red Hat, Inc.\"" "$JAVA_HOME/release"
   java -version

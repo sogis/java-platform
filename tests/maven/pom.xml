@@ -1,7 +1,10 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
   <groupId>example</groupId><artifactId>consumer</artifactId><version>1</version>
-  <repositories><repository><id>platform</id><url>${sourceUrl}</url></repository></repositories>
+  <repositories><repository><id>platform</id><url>${sourceUrl}</url>
+    <releases><enabled>${releaseEnabled}</enabled></releases>
+    <snapshots><enabled>${snapshotEnabled}</enabled></snapshots>
+  </repository></repositories>
   <dependencyManagement><dependencies><dependency>
     <groupId>ch.so.agi</groupId><artifactId>java-platform</artifactId>
     <version>${bomVersion}</version><type>pom</type><scope>import</scope>

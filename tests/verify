@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 : "${SOGEO_MAVEN_MIRROR_USERNAME:?}" "${SOGEO_MAVEN_MIRROR_PASSWORD:?}"
+case "${1:-release}" in snapshot|release) ;; *) exit 1 ;; esac
 mkdir -p results
 version=4.2.1-1
 flags=
@@ -12,11 +13,17 @@ if [[ ${2:-} == remote ]]; then
   src=https://jars.sogeo.services/releases
   if [[ $version == *-SNAPSHOT ]]; then src=https://jars.sogeo.services/snapshots; fi
   mvnSrc=$src
+  python3 tests/remote.py check "$1"
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp tests/maven/settings.xml "$tmp/settings.xml"
-mvn -B -ntp -s "$tmp/settings.xml" -Dmaven.repo.local="$tmp/cache" -f tests/maven/pom.xml \
+test -s build/publications/bom/pom-default.xml
+mkdir -p "$tmp/cache/.remoteRepositoryFilters"
+echo ch.so.agi >"$tmp/cache/.remoteRepositoryFilters/groupId-platform.txt"
+releaseEnabled=true; snapshotEnabled=false
+if [[ $version == *-SNAPSHOT ]]; then releaseEnabled=false; snapshotEnabled=true; fi
+mvn -DreleaseEnabled=$releaseEnabled -DsnapshotEnabled=$snapshotEnabled -Daether.remoteRepositoryFilter.groupId=true -B -ntp -s "$tmp/settings.xml" -Dmaven.repo.local="$tmp/cache" -f tests/maven/pom.xml \
   -DsourceUrl="$mvnSrc" -DbomVersion="$version" org.apache.maven.plugins:maven-dependency-plugin:3.9.0:tree \
   -DoutputFile="$PWD/results/maven.txt" &
 pid=$!
@@ -26,4 +33,6 @@ for mode in module pom; do
   tests/gradlew -p tests/gradle resolve -PsourceUrl="$src" -PbomVersion="$version" $opt | tee "results/$mode.txt"
 done
 wait "$pid"
+grep -q '>platform=' "$tmp/cache/ch/so/agi/java-platform/$version/_remote.repositories"
+if find "$tmp/cache" -name _remote.repositories ! -path "*/ch/so/agi/java-platform/*" -exec grep -l '>platform=' {} + | grep .; then exit 1; fi
 python3 tests/check.py "$version"

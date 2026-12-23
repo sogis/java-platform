@@ -34,7 +34,7 @@ for mode in ('maven','module','pom'):
 def graph(name):
     return Path('results',name+'.txt').read_text()
 
-maven = set(re.findall(r'([\w.-]+:[\w.-]+):jar:([^:]+):compile',graph('maven')))
+maven = set(re.findall(r'([\w.-]+:[\w.-]+):jar:([^:]+):(?:compile|runtime)',graph('maven')))
 for name in ('module','pom'):
     gradle = set(re.findall(r'^Resolved ([\w.-]+:[\w.-]+):([^\s]+)',graph(name),re.M))
     if not maven or gradle != maven:
