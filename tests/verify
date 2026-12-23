@@ -33,6 +33,16 @@ for mode in module pom; do
   tests/gradlew -p tests/gradle resolve -PsourceUrl="$src" -PbomVersion="$version" $opt | tee "results/$mode.txt"
 done
 wait "$pid"
-grep -q '>platform=' "$tmp/cache/ch/so/agi/java-platform/$version/_remote.repositories"
-if find "$tmp/cache" -name _remote.repositories ! -path "*/ch/so/agi/java-platform/*" -exec grep -l '>platform=' {} + | grep .; then exit 1; fi
+cached="$tmp/cache/ch/so/agi/java-platform/$version"
+cmp build/publications/bom/pom-default.xml "$cached/java-platform-$version.pom"
+# Maven Resolver versions encode repository context differently.
+grep -F '>platform' "$cached/_remote.repositories" || {
+  echo 'Maven did not record the expected BOM source'
+  grep -F '.pom>' "$cached/_remote.repositories" | cut -c1-110
+  exit 1
+}
+if grep -r -l --include=_remote.repositories '>platform' "$tmp/cache" | grep -v '/ch/so/agi/java-platform/'; then
+  echo 'Unexpected third-party dependency from platform repository'
+  exit 1
+fi
 python3 tests/check.py "$version"
