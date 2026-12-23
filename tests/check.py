@@ -30,3 +30,12 @@ for mode in ('maven','module','pom'):
         got = re.findall(re.escape(key)+r':(?:jar:)?([^:\s]+)',data)
         if got != [want]:
             sys.exit(f'{mode} {key}: expected {want}, got {got}')
+
+def graph(name):
+    return Path('results',name+'.txt').read_text()
+
+maven = set(re.findall(r'([\w.-]+:[\w.-]+):jar:([^:]+):compile',graph('maven')))
+for name in ('module','pom'):
+    gradle = set(re.findall(r'^Resolved ([\w.-]+:[\w.-]+):([^\s]+)',graph(name),re.M))
+    if not maven or gradle != maven:
+        sys.exit(f'{name} differs from Maven: {gradle ^ maven}')

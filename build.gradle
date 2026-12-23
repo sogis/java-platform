@@ -63,11 +63,23 @@ tasks.withType(PublishToMavenRepository).configureEach {
         def explicitTask = name
         def requested = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }
         doFirst {
-            if (!requested.contains(explicitTask) || requested.contains('publish')) {
+            if (requested != [explicitTask]) {
                 throw new GradleException('Select the exact remote publication task')
             }
             if (!repository.credentials.username || !repository.credentials.password) {
                 throw new GradleException('Missing SOGEO Maven deployment credentials')
+            }
+            if (System.getenv('GITHUB_REPOSITORY') != 'sogis/java-platform' ||
+                System.getenv('GITHUB_REF') != 'refs/heads/main' ||
+                System.getenv('GITHUB_EVENT_NAME') != 'workflow_dispatch') {
+                throw new GradleException('Only manual publication on main')
+            }
+            def stage = file("build/staging/ch/so/agi/java-platform/${project.version}")
+            ['pom':'pom-default.xml', 'module':'module.json'].each { ext, generated ->
+                def staged = fileTree(stage).matching { include "*.${ext}" }.singleFile
+                if (staged.bytes != file("build/publications/bom/$generated").bytes) {
+                    throw new GradleException("Staged $ext mismatch")
+                }
             }
         }
     }

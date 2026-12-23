@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+case "$1" in
+ snapshot) set -- -Psnapshot=true publishBomPublicationToSnapshotsRepository ;;
+ release) set -- publishBomPublicationToReleasesRepository ;;
+ *) exit 1 ;;
+esac
+docker run --rm -v "$PWD:/workspace" -e SOGEO_MAVEN_USERNAME -e SOGEO_MAVEN_PASSWORD \
+  -e GITHUB_REPOSITORY -e GITHUB_REF -e GITHUB_EVENT_NAME "${BUILDER:?}" ./gradlew --no-daemon "$@"

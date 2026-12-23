@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+dir=$(mktemp -d)
+trap 'docker rm -f "$server" >/dev/null; rm -rf "$dir"' EXIT
+cp -R gradle gradle.properties gradlew settings.gradle "$dir"
+sed 's|https://jars.sogeo.services|http://127.0.0.1:8081|g' build.gradle >"$dir/build.gradle"
+cat >>"$dir/build.gradle" <<'GRADLE'
+configurations { probe { canBeResolved = true } }
+dependencies { probe platform('org.springframework.boot:spring-boot-dependencies:4.2.1') }
+tasks.register('resolveProbe') { doLast { configurations.probe.resolve() } }
+GRADLE
+mkdir -p results
+server=$(docker run -d --network none -v "$PWD/tests/mock.py:/mock.py:ro" python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e python /mock.py)
+run=(docker run --rm --network "container:$server" -v "$dir:/workspace" -v "${GRADLE_DIST:?}:/gradle:ro"
+  -e GITHUB_EVENT_NAME=workflow_dispatch -e GITHUB_REPOSITORY=sogis/java-platform -e GITHUB_REF=refs/heads/main
+  -e SOGEO_MAVEN_USERNAME=writer -e SOGEO_MAVEN_PASSWORD=dummy -e SOGEO_MAVEN_MIRROR_USERNAME=reader -e SOGEO_MAVEN_MIRROR_PASSWORD=dummy
+  "${BUILDER:-local/java-builder:probe}" /gradle/bin/gradle --no-daemon)
+"${run[@]}" resolveProbe publishBomPublicationToStagingRepository
+"${run[@]}" publishBomPublicationToReleasesRepository
+"${run[@]}" clean -Psnapshot=true publishBomPublicationToStagingRepository
+"${run[@]}" -Psnapshot=true publishBomPublicationToSnapshotsRepository
+if "${run[@]}" -Psnapshot=true publishBomPublicationToReleasesRepository; then exit 1; fi
+sed -i.bak 's/SOGEO_MAVEN_MIRROR_/SOGEO_MAVEN_/g' "$dir/build.gradle"
+if "${run[@]}" resolveProbe >results/rejected.txt 2>&1; then exit 1; fi
+grep 401 results/rejected.txt
+docker logs "$server" >results/mock.txt
+grep '^GET /maven-all/.* reader' results/mock.txt
+grep '^PUT /releases/.*pom writer' results/mock.txt
+grep '^PUT /snapshots/.*module writer' results/mock.txt
