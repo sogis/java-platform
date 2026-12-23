@@ -11,7 +11,7 @@ def test(mode):
             response.status = 200
             response.url = uri
             return response
-        raise HTTPError(uri if mode != 'redirect' else uri+'/other',404,'absent',{},None)
+        raise HTTPError(uri if mode != 'redirect' else uri+'/other',404,'absent',{},io.BytesIO())
 
     with patch('urllib.request.urlopen',respond), patch('sys.argv',['remote.py','preflight','snapshot']):
         try:
