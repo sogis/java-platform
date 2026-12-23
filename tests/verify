@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+: "${SOGEO_MAVEN_MIRROR_USERNAME:?}" "${SOGEO_MAVEN_MIRROR_PASSWORD:?}"
+case "${1:-release}" in snapshot|release) ;; *) exit 1 ;; esac
+mkdir -p results
+version=4.2.1-1
+flags=
+if [[ ${1:-} == snapshot ]]; then version+=-SNAPSHOT; flags=-Psnapshot=true; fi
+tests/gradlew clean publishBomPublicationToStagingRepository $flags
+src=file:///workspace/build/staging
+mvnSrc=file://$PWD/build/staging
+if [[ ${2:-} == remote ]]; then
+  src=https://jars.sogeo.services/releases
+  if [[ $version == *-SNAPSHOT ]]; then src=https://jars.sogeo.services/snapshots; fi
+  mvnSrc=$src
+  python3 tests/remote.py check "$1"
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp tests/maven/settings.xml "$tmp/settings.xml"
+test -s build/publications/bom/pom-default.xml
+mkdir -p "$tmp/cache/.remoteRepositoryFilters"
+echo ch.so.agi >"$tmp/cache/.remoteRepositoryFilters/groupId-platform.txt"
+releaseEnabled=true; snapshotEnabled=false
+if [[ $version == *-SNAPSHOT ]]; then releaseEnabled=false; snapshotEnabled=true; fi
+mvn -DreleaseEnabled=$releaseEnabled -DsnapshotEnabled=$snapshotEnabled -Daether.remoteRepositoryFilter.groupId=true -B -ntp -s "$tmp/settings.xml" -Dmaven.repo.local="$tmp/cache" -f tests/maven/pom.xml \
+  -DsourceUrl="$mvnSrc" -DbomVersion="$version" org.apache.maven.plugins:maven-dependency-plugin:3.9.0:tree \
+  -DoutputFile="$PWD/results/maven.txt" &
+pid=$!
+for mode in module pom; do
+  opt=
+  if [[ $mode == pom ]]; then opt=-PpomOnly; fi
+  tests/gradlew -p tests/gradle resolve -PsourceUrl="$src" -PbomVersion="$version" $opt | tee "results/$mode.txt"
+done
+wait "$pid"
+cached="$tmp/cache/ch/so/agi/java-platform/$version"
+cmp build/publications/bom/pom-default.xml "$cached/java-platform-$version.pom"
+# Maven Resolver versions encode repository context differently.
+grep -F '>platform' "$cached/_remote.repositories" || {
+  echo 'Maven did not record the expected BOM source'
+  grep -F '.pom>' "$cached/_remote.repositories" | cut -c1-110
+  exit 1
+}
+if grep -r -l --include=_remote.repositories '>platform' "$tmp/cache" | grep -v '/ch/so/agi/java-platform/'; then
+  echo 'Unexpected third-party dependency from platform repository'
+  exit 1
+fi
+python3 tests/check.py "$version"

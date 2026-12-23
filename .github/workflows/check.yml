@@ -1,0 +1,22 @@
+name: Verify BOM
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          echo "BUILDER=$(cat builder.txt)" >> "$GITHUB_ENV"
+          echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+      - run: tests/gradlew clean publishBomPublicationToStagingRepository
+      - run: tests/negative
+      - run: python3 tests/preflight_test.py
+      - if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/java-platform-bom')
+        run: tests/verify
+        env:
+          SOGEO_MAVEN_MIRROR_USERNAME: ${{ secrets.SOGEO_MAVEN_MIRROR_USERNAME }}
+          SOGEO_MAVEN_MIRROR_PASSWORD: ${{ secrets.SOGEO_MAVEN_MIRROR_PASSWORD }}

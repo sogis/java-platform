@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p results
+reject() {
+  expected=$1; shift
+  if tests/gradlew "$@" >results/negative.log 2>&1; then exit 1; fi
+  grep -F "$expected" results/negative.log
+}
+reject 'snapshot must be true or false' -Psnapshot=wrong help
+reject 'not found' -Psnapshot=true publishBomPublicationToReleasesRepository
+reject 'credentials.username' publishBomPublicationToReleasesRepository
+reject 'Could not find ch.so.agi:java-platform' -p tests/gradle resolve -PsourceUrl=file:///missing -PbomVersion=4.2.1-1

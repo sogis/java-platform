@@ -1,0 +1,45 @@
+name: Publish BOM
+run-name: BOM ${{ inputs.target }}
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        required: true
+        options: [snapshot, release]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: publish-bom
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'sogis/java-platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: echo "BUILDER=$(cat builder.txt)" >> "$GITHUB_ENV"
+      - if: inputs.target == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --commit "$GITHUB_SHA" --workflow publish.yml --branch main --status success --json displayTitle | jq -e 'any(.[]; .displayTitle=="BOM snapshot")'
+      - run: tests/verify "${{ inputs.target }}"
+        env: &read
+          SOGEO_MAVEN_MIRROR_USERNAME: ${{ secrets.SOGEO_MAVEN_MIRROR_USERNAME }}
+          SOGEO_MAVEN_MIRROR_PASSWORD: ${{ secrets.SOGEO_MAVEN_MIRROR_PASSWORD }}
+      - run: python3 tests/remote.py preflight "${{ inputs.target }}"
+      - run: tests/upload "${{ inputs.target }}"
+        env:
+          SOGEO_MAVEN_USERNAME: ${{ secrets.SOGEO_MAVEN_USERNAME }}
+          SOGEO_MAVEN_PASSWORD: ${{ secrets.SOGEO_MAVEN_PASSWORD }}
+      - run: tests/verify "${{ inputs.target }}" remote
+        env: *read
+      - run: python3 tests/remote.py check "${{ inputs.target }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bom-${{ inputs.target }}
+          path: results/
